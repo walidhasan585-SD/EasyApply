@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ChainApply — AI Job Application Assistant</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: {
+              bg: '#F4F6F9',
+              navy: '#0F172A',
+              blue: '#2563EB',
+              blueDark: '#1D4ED8',
+              emerald: '#10B981',
+              amber: '#F59E0B',
+              slate: '#64748B',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Mobile-screen-fit & smooth native feel */
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      background-color: #E2E8F0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: #0F172A;
+      overflow: hidden;
+    }
+
+    /* App frame: centered phone on desktop, edge-to-edge on mobile */
+    .app-shell {
+      width: 100%;
+      height: 100dvh;
+      max-width: 430px;
+      margin: 0 auto;
+      background: #F4F6F9;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.16);
+    }
+
+    @media (min-width: 500px) {
+      body { display: flex; align-items: center; justify-content: center; padding: 12px; }
+      .app-shell {
+        height: min(900px, calc(100dvh - 24px));
+        border-radius: 32px;
+        border: 6px solid #0F172A;
+      }
+    }
+
+    /* Custom subtle scrollbars */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 90px;
+    }
+
+    /* Slide-up modal animations */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(3px);
+      z-index: 60;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .modal-sheet {
+      width: 100%;
+      max-height: 88%;
+      background: #FFFFFF;
+      border-radius: 24px 24px 0 0;
+      transform: translateY(100%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.15);
+    }
+    .modal-backdrop.open .modal-sheet {
+      transform: translateY(0);
+    }
+
+    /* Toast notification */
+    .toast {
+      position: absolute;
+      top: 68px;
+      left: 16px;
+      right: 16px;
+      z-index: 80;
+      transform: translateY(-20px);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    /* Pulse badge */
+    @keyframes softPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.12); }
+    }
+    .pulse-badge { animation: softPulse 0.4s ease; }
+
+    /* Highlighted keyword diff */
+    .kw-added {
+      background: #DCFCE7;
+      color: #166534;
+      border: 1px solid #BBF7D0;
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+    .kw-matched {
+      background: #DBEAFE;
+      color: #1E40AF;
+      border: 1px solid #BFDBFE;
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell" id="app">
+    <!-- Sticky Top Header -->
+    <header class="bg-white border-b border-slate-200/80 px-4 py-3 flex items-center justify-between shrink-0 z-30">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shadow-sm shrink-0">
+          <!-- Brand Logo SVG -->
+          <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-[16px] font-bold tracking-tight text-slate-900 leading-tight truncate">ChainApply</h1>
+          <p class="text-[11px] font-medium text-emerald-600 flex items-center gap-1 leading-tight">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
+            <span id="headerSubtitle">AI Auto-Tailor Active</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Scan New Circulars Button -->
+        <button id="scanBtn" onclick="scanNewCircular()" title="Scan new job circulars"
+          class="h-9 px-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 active:scale-95 text-blue-700 text-xs font-semibold flex items-center gap-1.5 transition border border-blue-100">
+          <svg id="scanIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+            <path d="M16 16h5v5"/>
+          </svg>
+          <span>Scan</span>
+        </button>
+
+        <!-- Sound Toggle Button -->
+        <button id="soundToggle" onclick="toggleSound()" title="Toggle sound effects"
+          class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 flex items-center justify-center transition">
+          <svg id="soundOnIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <svg id="soundOffIcon" class="w-4 h-4 hidden text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <line x1="23" y1="9" x2="17" y2="15"/>
+            <line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- In-App Toast Banner -->
+    <div id="toast" class="toast bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-lg flex items-center gap-2.5 text-xs font-medium">
+      <span id="toastDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+      <span id="toastMsg" class="leading-snug flex-1"></span>
+    </div>
+
+    <!-- Main Scrollable Content Area -->
+    <main class="scroll-area" id="mainScroll">
+      <!-- TAB 1: JOBS (CIRCULARS) -->
+      <section id="tab-jobs" class="p-4 space-y-4">
+        <!-- Quick Stats Banner -->
+        <div class="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl p-4 text-white shadow-sm">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-[11px] uppercase tracking-wider text-blue-100 font-semibold">Auto-Collector Status</p>
+              <h2 class="text-lg font-bold mt-0.5"><span id="statOpenJobs">5</span> Matching Circulars</h2>
+            </div>
+            <span class="bg-white/20 backdrop-blur text-[11px] font-semibold px-2.5 py-1 rounded-full">
+              Active CV: <span id="activeCvBadge">SC &amp; Log</span>
+            </span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 mt-3.5 pt-3 border-t border-white/15 text-center">
+            <div>
+              <p class="text-base font-bold leading-none" id="statQueued">0</p>
+              <p class="text-[10px] text-blue-100 mt-1">Need Approval</p>
+            </div>
+            <div>
+              <p class="text-base font-bold leading-none" id="statApplied">0</p>
+              <p class="text-[10px] text-blue-100 mt-1">Applied</p>
+            </div>
+            <div>
+              <p class="text-base font-bold leading-none" id="statInterviews">1</p>
+              <p class="text-[10px] text-blue-100 mt-1">Interviews</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Industry Filter Chips -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-600">Target Industries</span>
+            <button onclick="openAddIndustryModal()" class="text-xs font-semibold text-blue-600 hover:text-blue-700">+ Add Industry</button>
+          </div>
+          <div id="industryChips" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+        </div>
+
+        <!-- Job Cards List -->
+        <div id="jobsList" class="space-y-3"></div>
+      </section>
+
+      <!-- TAB 2: APPROVALS (REVIEW QUEUE) -->
+      <section id="tab-approvals" class="p-4 space-y-4 hidden">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Approval Queue</h2>
+            <p class="text-xs text-slate-500">CVs are auto-tailored &amp; ready for your permission</p>
+          </div>
+          <span id="approvalCountPill" class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">0 Ready</span>
+        </div>
+        <div id="approvalsList" class="space-y-3"></div>
+      </section>
+
+      <!-- TAB 3: ALERTS (NOTIFICATIONS) -->
+      <section id="tab-alerts" class="p-4 space-y-4 hidden">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Outcomes &amp; Alerts</h2>
+            <p class="text-xs text-slate-500">Interviews, shortlists &amp; status updates</p>
+          </div>
+          <button onclick="simulateOutcome()"
+            class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 shrink-0 transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </svg>
+            Simulate
+          </button>
+        </div>
+        <div id="alertsList" class="space-y-3"></div>
+      </section>
+
+      <!-- TAB 4: PROFILE (MASTER CV) -->
+      <section id="tab-profile" class="p-4 space-y-4 hidden">
+        <!-- Contact Info Card -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+          <div class="flex items-center gap-3">
+            <div class="w-12 h-12 rounded-2xl bg-slate-900 text-white font-bold text-base flex items-center justify-center shrink-0" id="profileAvatar">
+              AR
+            </div>
+            <div class="min-w-0 flex-1">
+              <h2 class="text-[15px] font-bold text-slate-900 truncate" id="profileNameDisplay">Alex Rahman</h2>
+              <p class="text-xs text-slate-500 truncate" id="profileEmailDisplay">alex.rahman@chainmail.io • London, UK</p>
+            </div>
+            <button onclick="openEditProfileModal()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold">Edit</button>
+          </div>
+        </div>
+
+        <!-- Master CVs Section -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Master CVs</h3>
+              <p class="text-[11px] text-slate-500">Selected CV is used for auto-tailoring</p>
+            </div>
+            <button onclick="openAddCvModal()" class="px-2.5 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100">
+              + New CV
+            </button>
+          </div>
+          <div id="cvList" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Base Skills (Live Matching Engine) -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Core Skills (Matching Engine)</h3>
+            <p class="text-[11px] text-slate-500">Directly impacts job match scores &amp; CV diffs</p>
+          </div>
+          <div id="skillsContainer" class="flex flex-wrap gap-1.5"></div>
+          <form onsubmit="addSkill(event)" class="flex gap-2 pt-1">
+            <input id="newSkillInput" type="text" placeholder="Add skill (e.g., Lean Six Sigma)..."
+              class="flex-1 min-w-0 px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+            <button type="submit" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold active:scale-95 transition">Add</button>
+          </form>
+        </div>
+
+        <!-- Target Industries Toggle List -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-900">Active Industries</h3>
+            <button onclick="openAddIndustryModal()" class="text-xs font-semibold text-blue-600">+ Add</button>
+          </div>
+          <div id="profileIndustries" class="space-y-2"></div>
+        </div>
+
+        <button onclick="resetDemoData()" class="w-full py-2.5 rounded-xl text-xs font-semibold text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition">
+          Reset Demo Data
+        </button>
+      </section>
+    </main>
+
+    <!-- Fixed Bottom Navigation Bar (4 Tabs) -->
+    <nav class="bg-white border-t border-slate-200/90 px-2 py-2 flex items-center justify-around shrink-0 z-30">
+      <button onclick="switchTab('jobs')" data-tab="jobs" class="nav-btn flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-blue-600 relative transition">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
+          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+        </svg>
+        <span class="text-[10px] font-semibold">Jobs</span>
+      </button>
+
+      <button onclick="switchTab('approvals')" data-tab="approvals" class="nav-btn flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-slate-400 relative transition">
+        <div class="relative">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 11l3 3L22 4"/>
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+          </svg>
+          <span id="badgeApprovals" class="hidden absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center">0</span>
+        </div>
+        <span class="text-[10px] font-semibold">Approvals</span>
+      </button>
+
+      <button onclick="switchTab('alerts')" data-tab="alerts" class="nav-btn flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-slate-400 relative transition">
+        <div class="relative">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          <span id="badgeAlerts" class="hidden absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center">0</span>
+        </div>
+        <span class="text-[10px] font-semibold">Alerts</span>
+      </button>
+
+      <button onclick="switchTab('profile')" data-tab="profile" class="nav-btn flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-slate-400 relative transition">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+          <circle cx="12" cy="7" r="4"/>
+        </svg>
+        <span class="text-[10px] font-semibold">Profile</span>
+      </button>
+    </nav>
+
+    <!-- MODAL: Review Tailored CV -->
+    <div id="reviewModal" class="modal-backdrop" onclick="backdropClose(event, 'reviewModal')">
+      <div class="modal-sheet">
+        <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Auto-Tailored • Ready to Apply</span>
+            <h3 id="modalJobTitle" class="text-sm font-bold text-slate-900 leading-tight">Job Title</h3>
+          </div>
+          <button onclick="closeModal('reviewModal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center text-lg leading-none">&times;</button>
+        </div>
+
+        <div class="p-4 overflow-y-auto space-y-4 text-xs" id="reviewModalBody"></div>
+
+        <div class="p-3.5 border-t border-slate-100 bg-slate-50 flex items-center gap-2 shrink-0">
+          <button onclick="skipFromModal()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 font-semibold text-xs active:scale-95 transition">Skip</button>
+          <button onclick="approveFromModal()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm active:scale-95 transition flex items-center justify-center gap-1.5">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            Approve &amp; Apply
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: Add Industry -->
+    <div id="addIndustryModal" class="modal-backdrop" onclick="backdropClose(event, 'addIndustryModal')">
+      <div class="modal-sheet">
+        <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-900">Add Custom Industry</h3>
+          <button onclick="closeModal('addIndustryModal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">&times;</button>
+        </div>
+        <form onsubmit="submitAddIndustry(event)" class="p-4 space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Industry Name</label>
+            <input id="newIndustryName" type="text" required placeholder="e.g., Maritime Freight, FMCG, Retail Ops"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs active:scale-95 transition">Add &amp; Track Industry</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL: Add Master CV -->
+    <div id="addCvModal" class="modal-backdrop" onclick="backdropClose(event, 'addCvModal')">
+      <div class="modal-sheet">
+        <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-900">Add New Master CV</h3>
+          <button onclick="closeModal('addCvModal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">&times;</button>
+        </div>
+        <form onsubmit="submitAddCv(event)" class="p-4 space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">CV Label</label>
+            <input id="newCvTitle" type="text" required placeholder="e.g., Procurement Specialist CV"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Short Summary</label>
+            <textarea id="newCvSummary" rows="3" required placeholder="Briefly describe your experience..."
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"></textarea>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs active:scale-95 transition">Save Master CV</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL: Edit Profile -->
+    <div id="editProfileModal" class="modal-backdrop" onclick="backdropClose(event, 'editProfileModal')">
+      <div class="modal-sheet">
+        <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-900">Edit Contact Info</h3>
+          <button onclick="closeModal('editProfileModal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">&times;</button>
+        </div>
+        <form onsubmit="submitEditProfile(event)" class="p-4 space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name</label>
+            <input id="editNameInput" type="text" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Email &amp; Location</label>
+            <input id="editEmailInput" type="text" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs" />
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">Save Changes</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================
+       1. WEB AUDIO API SYNTHESIZED SOUND EFFECTS
+       ========================================= */
+    const SoundFX = {
+      ctx: null,
+      enabled: true,
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+      playTone(freq, type, duration, gainPeak = 0.08, delay = 0) {
+        if (!this.enabled) return;
+        try {
+          this.init();
+          if (!this.ctx) return;
+          const t = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.exponentialRampToValueAtTime(gainPeak, t + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + duration + 0.02);
+        } catch (e) {}
+      },
+      tap() { this.playTone(520, 'sine', 0.06, 0.045); },
+      pop() { this.playTone(440, 'triangle', 0.08, 0.06); this.playTone(660, 'sine', 0.09, 0.05, 0.05); },
+      chime() {
+        this.playTone(523.25, 'sine', 0.18, 0.08, 0);
+        this.playTone(659.25, 'sine', 0.22, 0.08, 0.08);
+        this.playTone(783.99, 'sine', 0.30, 0.09, 0.16);
+      },
+      alertPing() {
+        this.playTone(880, 'sine', 0.16, 0.08, 0);
+        this.playTone(1174.66, 'sine', 0.26, 0.09, 0.12);
+      }
+    };
+
+    function toggleSound() {
+      SoundFX.enabled = !SoundFX.enabled;
+      document.getElementById('soundOnIcon').classList.toggle('hidden', !SoundFX.enabled);
+      document.getElementById('soundOffIcon').classList.toggle('hidden', SoundFX.enabled);
+      if (SoundFX.enabled) SoundFX.tap();
+      showToast(SoundFX.enabled ? 'Sound effects enabled' : 'Sound effects muted');
+    }
+
+    /* =========================================
+       2. DEFAULT STATE & LOCALSTORAGE
+       ========================================= */
+    const STORAGE_KEY = 'chainapply_state_v1';
+
+    const DEFAULT_STATE = {
+      activeTab: 'jobs',
+      selectedIndustry: 'All',
+      profile: {
+        name: 'Alex Rahman',
+        email: 'alex.rahman@chainmail.io • London, UK'
+      },
+      industries: [
+        { name: 'Logistics', enabled: true },
+        { name: 'Supply Chain', enabled: true },
+        { name: 'Textile', enabled: true }
+      ],
+      skills: [
+        'SAP MM', 'Inventory Control', 'Supplier Negotiation',
+        'ERP Systems', 'KPI Reporting', 'Incoterms 2020', 'Excel Pivot'
+      ],
+      activeCvId: 'cv-1',
+      cvs: [
+        {
+          id: 'cv-1',
+          shortLabel: 'SC & Log',
+          title: 'Supply Chain & Logistics CV',
+          summary: 'Results-driven Supply Chain professional with 5+ years optimizing warehouse throughput, vendor SLAs, and end-to-end freight operations across EMEA.'
+        },
+        {
+          id: 'cv-2',
+          shortLabel: 'Textile',
+          title: 'Textile Merchandising CV',
+          summary: 'Detail-focused Apparel & Textile specialist experienced in fabric sourcing, garment costing, T&A calendar tracking, and sustainable mill compliance.'
+        }
+      ],
+      jobs: [
+        {
+          id: 'job-1',
+          title: 'Supply Chain Coordinator',
+          company: 'NordicFlow Logistics',
+          location: 'London, UK (Hybrid)',
+          salary: '£38,000 – £44,000',
+          industry: 'Supply Chain',
+          posted: '2h ago',
+          keywords: ['SAP MM', 'Demand Planning', 'Inventory Control', 'Vendor SLA', 'Incoterms 2020'],
+          status: 'open' // open | queued | applied | skipped
+        },
+        {
+          id: 'job-2',
+          title: 'Textile Sourcing Manager',
+          company: 'ThreadCraft Apparel Group',
+          location: 'Manchester, UK',
+          salary: '£48,000 – £55,000',
+          industry: 'Textile',
+          posted: '4h ago',
+          keywords: ['Fabric Sourcing', 'Supplier Negotiation', 'OEKO-TEX', 'Costing Analysis', 'Lead Time'],
+          status: 'open'
+        },
+        {
+          id: 'job-3',
+          title: 'Logistics Operations Analyst',
+          company: 'PortLine Global Freight',
+          location: 'Birmingham, UK (Remote)',
+          salary: '£40,000 – £46,000',
+          industry: 'Logistics',
+          posted: '6h ago',
+          keywords: ['KPI Reporting', 'ERP Systems', 'TMS Routing', 'Excel Pivot', 'Carrier Audit'],
+          status: 'open'
+        },
+        {
+          id: 'job-4',
+          title: 'Apparel Merchandising Lead',
+          company: 'Vertex Knitwear Ltd.',
+          location: 'Leicester, UK',
+          salary: '£42,000 – £49,000',
+          industry: 'Textile',
+          posted: '1d ago',
+          keywords: ['T&A Calendar', 'Supplier Negotiation', 'Garment Quality', 'Inventory Control', 'BOM'],
+          status: 'open'
+        },
+        {
+          id: 'job-5',
+          title: 'Warehouse & Distribution Manager',
+          company: 'Apex Fulfillment UK',
+          location: 'Leeds, UK',
+          salary: '£50,000 – £58,000',
+          industry: 'Logistics',
+          posted: '1d ago',
+          keywords: ['WMS Operations', 'Inventory Control', 'Lean Six Sigma', 'Safety Compliance', 'KPI Reporting'],
+          status: 'open'
+        }
+      ],
+      alerts: [
+        {
+          id: 'alert-1',
+          type: 'interview',
+          title: 'Interview Invite: GlobalFreight Co.',
+          body: 'You have been shortlisted for Senior Logistics Planner. Video interview confirmed.',
+          dateTag: 'Mon, Dec 21 • 10:30 AM GMT',
+          timeAgo: 'Just now',
+          unread: true,
+          addedToCal: false
+        },
+        {
+          id: 'alert-2',
+          type: 'status',
+          title: 'Application Viewed',
+          body: 'EcoWeave Textiles opened your auto-tailored CV and matched keywords.',
+          dateTag: '',
+          timeAgo: '3h ago',
+          unread: false,
+          addedToCal: false
+        }
+      ]
+    };
+
+    const EXTRA_CIRCULARS = [
+      {
+        title: 'Freight Forwarding Specialist',
+        company: 'HarborLink Shipping',
+        location: 'Bristol, UK',
+        salary: '£36,000 – £42,000',
+        industry: 'Logistics',
+        keywords: ['Customs Clearance', 'Incoterms 2020', 'Air Freight', 'ERP Systems', 'SLA Tracking']
+      },
+      {
+        title: 'Sustainable Fabric Buyer',
+        company: 'LoomPure Fashion',
+        location: 'London, UK',
+        salary: '£45,000 – £52,000',
+        industry: 'Textile',
+        keywords: ['Organic Cotton', 'Supplier Negotiation', 'GOTS Certified', 'Costing Analysis', 'KPI Reporting']
+      },
+      {
+        title: 'Procurement Data Analyst',
+        company: 'MetroChain Retail',
+        location: 'Remote, UK',
+        salary: '£41,000 – £47,000',
+        industry: 'Supply Chain',
+        keywords: ['SQL Basics', 'Excel Pivot', 'Spend Analysis', 'SAP MM', 'Vendor SLA']
+      }
+    ];
+
+    let state = loadState();
+    let activeReviewJobId = null;
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function resetDemoData() {
+      SoundFX.tap();
+      localStorage.removeItem(STORAGE_KEY);
+      state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      renderAll();
+      showToast('Demo data reset to defaults');
+    }
+
+    /* =========================================
+       3. KEYWORD MATCHING & AUTO-TAILOR ENGINE
+       ========================================= */
+    function computeMatch(job) {
+      const lowerSkills = state.skills.map(s => s.toLowerCase());
+      const matched = [];
+      const injected = [];
+      job.keywords.forEach(kw => {
+        if (lowerSkills.includes(kw.toLowerCase())) {
+          matched.push(kw);
+        } else {
+          injected.push(kw);
+        }
+      });
+      const baseScore = Math.round((matched.length / Math.max(1, job.keywords.length)) * 55) + 42;
+      const score = Math.min(98, baseScore);
+      return { score, matched, injected };
+    }
+
+    function getActiveCv() {
+      return state.cvs.find(c => c.id === state.activeCvId) || state.cvs[0];
+    }
+
+    function autoTailorJob(jobId) {
+      const job = state.jobs.find(j => j.id === jobId);
+      if (!job) return;
+      const cv = getActiveCv();
+      const { score, matched, injected } = computeMatch(job);
+
+      job.status = 'queued';
+      job.tailored = {
+        cvTitle: cv.title,
+        originalSummary: cv.summary,
+        polishedSummary: `${cv.summary} Tailored for ${job.company} with targeted emphasis on ${injected.slice(0, 3).join(', ') || matched.join(', ')}.`,
+        matchedKeywords: matched,
+        addedKeywords: injected,
+        matchScore: score,
+        coverNote: `Dear ${job.company} Hiring Team,\n\nI am excited to apply for the ${job.title} role. With hands-on expertise in ${[...matched, ...injected].slice(0, 4).join(', ')}, I am confident I can add immediate value to your ${job.industry} operations.\n\nBest regards,\n${state.profile.name}`,
+        tailoredAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+
+      SoundFX.pop();
+      saveState();
+      renderAll();
+      showToast(`Auto-tailored CV for ${job.title} & moved to Approvals`);
+    }
+
+    /* =========================================
+       4. NAVIGATION & RENDERING
+       ========================================= */
+    function switchTab(tab) {
+      SoundFX.tap();
+      state.activeTab = tab;
+      document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hidden'));
+      document.getElementById(`tab-${tab}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === tab;
+        btn.classList.toggle('text-blue-600', isActive);
+        btn.classList.toggle('text-slate-400', !isActive);
+      });
+
+      if (tab === 'alerts') {
+        state.alerts.forEach(a => a.unread = false);
+        updateBadges();
+        renderAlerts();
+      }
+      document.getElementById('mainScroll').scrollTop = 0;
+      saveState();
+    }
+
+    function updateBadges() {
+      const queuedCount = state.jobs.filter(j => j.status === 'queued').length;
+      const appliedCount = state.jobs.filter(j => j.status === 'applied').length;
+      const openCount = state.jobs.filter(j => j.status === 'open').length;
+      const unreadAlerts = state.alerts.filter(a => a.unread).length;
+      const interviewCount = state.alerts.filter(a => a.type === 'interview').length;
+
+      document.getElementById('statOpenJobs').textContent = openCount;
+      document.getElementById('statQueued').textContent = queuedCount;
+      document.getElementById('statApplied').textContent = appliedCount;
+      document.getElementById('statInterviews').textContent = interviewCount;
+      document.getElementById('approvalCountPill').textContent = `${queuedCount} Ready`;
+      document.getElementById('activeCvBadge').textContent = getActiveCv().shortLabel || 'Master';
+
+      const bApp = document.getElementById('badgeApprovals');
+      bApp.textContent = queuedCount;
+      bApp.classList.toggle('hidden', queuedCount === 0);
+      if (queuedCount > 0) bApp.classList.add('pulse-badge');
+
+      const bAlt = document.getElementById('badgeAlerts');
+      bAlt.textContent = unreadAlerts;
+      bAlt.classList.toggle('hidden', unreadAlerts === 0);
+      if (unreadAlerts > 0) bAlt.classList.add('pulse-badge');
+    }
+
+    function renderIndustryChips() {
+      const container = document.getElementById('industryChips');
+      const chips = ['All', ...state.industries.filter(i => i.enabled).map(i => i.name)];
+      container.innerHTML = chips.map(name => {
+        const active = state.selectedIndustry === name;
+        return `<button onclick="selectIndustry('${escapeAttr(name)}')"
+          class="px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition active:scale-95 ${
+            active
+              ? 'bg-slate-900 text-white shadow-sm'
+              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          }">${escapeHtml(name)}</button>`;
+      }).join('') + `<button onclick="openAddIndustryModal()"
+        class="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 active:scale-95 transition">+ Add</button>`;
+    }
+
+    function selectIndustry(name) {
+      SoundFX.tap();
+      state.selectedIndustry = name;
+      saveState();
+      renderIndustryChips();
+      renderJobs();
+    }
+
+    function renderJobs() {
+      const list = document.getElementById('jobsList');
+      const filtered = state.jobs.filter(j =>
+        j.status === 'open' &&
+        (state.selectedIndustry === 'All' || j.industry === state.selectedIndustry)
+      );
+
+      if (filtered.length === 0) {
+        list.innerHTML = `
+          <div class="bg-white rounded-2xl p-6 text-center border border-slate-200/80">
+            <p class="text-sm font-bold text-slate-800">No open circulars here</p>
+            <p class="text-xs text-slate-500 mt-1">Tap "Scan" above to collect fresh jobs or switch industry filters.</p>
+          </div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(job => {
+        const { score, matched } = computeMatch(job);
+        const matchColor = score >= 80 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-blue-700 bg-blue-50 border-blue-200';
+        return `
+          <article class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <span class="inline-block text-[10px] font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md mb-1">${escapeHtml(job.industry)}</span>
+                <h3 class="text-[14px] font-bold text-slate-900 leading-snug">${escapeHtml(job.title)}</h3>
+                <p class="text-xs text-slate-500 font-medium">${escapeHtml(job.company)} • ${escapeHtml(job.location)}</p>
+              </div>
+              <span class="px-2 py-1 rounded-xl border text-[11px] font-bold shrink-0 ${matchColor}">${score}% Match</span>
+            </div>
+
+            <div class="flex items-center justify-between text-[11px] font-medium text-slate-600">
+              <span>${escapeHtml(job.salary)}</span>
+              <span class="text-slate-400">${escapeHtml(job.posted)}</span>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5">
+              ${job.keywords.map(kw => {
+                const hit = matched.includes(kw);
+                return `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-lg ${
+                  hit ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-slate-100 text-slate-600'
+                }">${hit ? '✓ ' : '+ '}${escapeHtml(kw)}</span>`;
+              }).join('')}
+            </div>
+
+            <button onclick="autoTailorJob('${job.id}')"
+              class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+              </svg>
+              Auto-Tailor CV &amp; Queue
+            </button>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderApprovals() {
+      const list = document.getElementById('approvalsList');
+      const queued = state.jobs.filter(j => j.status === 'queued');
+
+      if (queued.length === 0) {
+        list.innerHTML = `
+          <div class="bg-white rounded-2xl p-6 text-center border border-slate-200/80 space-y-2">
+            <div class="w-11 h-11 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            </div>
+            <p class="text-sm font-bold text-slate-800">Queue is all clear</p>
+            <p class="text-xs text-slate-500">Tailor a job from the Jobs tab to review and approve it here.</p>
+          </div>`;
+        return;
+      }
+
+      list.innerHTML = queued.map(job => {
+        const t = job.tailored || {};
+        return `
+          <article class="bg-white rounded-2xl p-4 border border-emerald-200 shadow-sm space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md mb-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Ready to Apply
+                </span>
+                <h3 class="text-[14px] font-bold text-slate-900 leading-snug">${escapeHtml(job.title)}</h3>
+                <p class="text-xs text-slate-500">${escapeHtml(job.company)} • ${t.matchScore || 88}% Tailored Match</p>
+              </div>
+              <span class="text-[10px] text-slate-400 shrink-0">${t.tailoredAt || 'Now'}</span>
+            </div>
+
+            <div class="bg-slate-50 rounded-xl p-2.5 text-[11px] text-slate-600 border border-slate-100">
+              <span class="font-semibold text-slate-800">+${(t.addedKeywords || []).length} keywords injected</span>
+              automatically from circular into <strong>${escapeHtml(t.cvTitle || 'Master CV')}</strong>.
+            </div>
+
+            <div class="flex gap-2">
+              <button onclick="openReviewModal('${job.id}')"
+                class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-xs font-bold transition">
+                Review Tailored CV
+              </button>
+              <button onclick="quickApprove('${job.id}')"
+                class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold transition">
+                Apply
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderAlerts() {
+      const list = document.getElementById('alertsList');
+      if (state.alerts.length === 0) {
+        list.innerHTML = `<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-500">No notifications yet.</div>`;
+        return;
+      }
+
+      list.innerHTML = state.alerts.map(a => {
+        const isInterview = a.type === 'interview';
+        return `
+          <article class="bg-white rounded-2xl p-4 border ${isInterview ? 'border-emerald-200' : 'border-slate-200/80'} shadow-sm space-y-2.5">
+            <div class="flex items-start gap-3">
+              <div class="w-9 h-9 rounded-xl ${isInterview ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'} flex items-center justify-center shrink-0">
+                ${isInterview
+                  ? `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`
+                  : `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`}
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="text-xs font-bold text-slate-900 truncate">${escapeHtml(a.title)}</h3>
+                  <span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(a.timeAgo)}</span>
+                </div>
+                <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">${escapeHtml(a.body)}</p>
+              </div>
+            </div>
+
+            ${a.dateTag ? `
+              <div class="flex items-center justify-between gap-2 bg-emerald-50/70 rounded-xl px-3 py-2 border border-emerald-100">
+                <span class="text-[11px] font-semibold text-emerald-800">${escapeHtml(a.dateTag)}</span>
+                <button onclick="addToCalendar('${a.id}')" ${a.addedToCal ? 'disabled' : ''}
+                  class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${
+                    a.addedToCal ? 'bg-emerald-200 text-emerald-900' : 'bg-emerald-600 text-white active:scale-95'
+                  }">${a.addedToCal ? 'Saved ✓' : 'Add to Calendar'}</button>
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderProfile() {
+      const initials = state.profile.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'CA';
+      document.getElementById('profileAvatar').textContent = initials;
+      document.getElementById('profileNameDisplay').textContent = state.profile.name;
+      document.getElementById('profileEmailDisplay').textContent = state.profile.email;
+
+      document.getElementById('cvList').innerHTML = state.cvs.map(cv => {
+        const active = cv.id === state.activeCvId;
+        return `
+          <button onclick="selectActiveCv('${cv.id}')" class="w-full text-left p-3 rounded-xl border transition ${
+            active ? 'border-blue-500 bg-blue-50/60 ring-1 ring-blue-500/20' : 'border-slate-200 bg-slate-50/60 hover:bg-slate-50'
+          }">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-900">${escapeHtml(cv.title)}</span>
+              ${active ? '<span class="text-[10px] font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full">Active</span>' : ''}
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1 line-clamp-2">${escapeHtml(cv.summary)}</p>
+          </button>`;
+      }).join('');
+
+      document.getElementById('skillsContainer').innerHTML = state.skills.map((s, idx) => `
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold">
+          ${escapeHtml(s)}
+          <button onclick="removeSkill(${idx})" class="text-slate-400 hover:text-rose-500 ml-0.5 leading-none">&times;</button>
+        </span>
+      `).join('');
+
+      document.getElementById('profileIndustries').innerHTML = state.industries.map((ind, idx) => `
+        <div class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0">
+          <span class="text-xs font-semibold text-slate-800">${escapeHtml(ind.name)}</span>
+          <button onclick="toggleIndustry(${idx})"
+            class="w-10 h-5 rounded-full transition relative ${ind.enabled ? 'bg-blue-600' : 'bg-slate-300'}">
+            <span class="w-4 h-4 rounded-full bg-white shadow absolute top-0.5 transition-all ${ind.enabled ? 'left-5' : 'left-0.5'}"></span>
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function renderAll() {
+      renderIndustryChips();
+      renderJobs();
+      renderApprovals();
+      renderAlerts();
+      renderProfile();
+      updateBadges();
+    }
+
+    /* =========================================
+       5. INTERACTIVE ACTIONS & MODALS
+       ========================================= */
+    function openModal(id) {
+      document.getElementById(id).classList.add('open');
+    }
+    function closeModal(id) {
+      SoundFX.tap();
+      document.getElementById(id).classList.remove('open');
+    }
+    function backdropClose(e, id) {
+      if (e.target.id === id) closeModal(id);
+    }
+
+    function openReviewModal(jobId) {
+      const job = state.jobs.find(j => j.id === jobId);
+      if (!job || !job.tailored) return;
+      SoundFX.tap();
+      activeReviewJobId = jobId;
+      const t = job.tailored;
+
+      document.getElementById('modalJobTitle').textContent = `${job.title} @ ${job.company}`;
+      document.getElementById('reviewModalBody').innerHTML = `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+            <div>
+              <p class="text-[11px] font-bold text-emerald-900">Keyword Optimization Complete</p>
+              <p class="text-[10px] text-emerald-700">Using ${escapeHtml(t.cvTitle)}</p>
+            </div>
+            <span class="text-lg font-extrabold text-emerald-700">${t.matchScore}%</span>
+          </div>
+
+          <div>
+            <p class="font-bold text-slate-800 mb-1.5">Keyword Diff Analysis</p>
+            <div class="flex flex-wrap gap-1.5">
+              ${(t.matchedKeywords || []).map(k => `<span class="kw-matched">✓ ${escapeHtml(k)}</span>`).join('')}
+              ${(t.addedKeywords || []).map(k => `<span class="kw-added">+ ${escapeHtml(k)}</span>`).join('')}
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-200">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Before (Master CV Summary)</p>
+              <p class="text-[11px] text-slate-600 leading-relaxed">${escapeHtml(t.originalSummary)}</p>
+            </div>
+            <div class="bg-emerald-50/60 rounded-xl p-3 border border-emerald-200">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-600 mb-1">After (Auto-Tailored Summary)</p>
+              <p class="text-[11px] text-slate-800 leading-relaxed font-medium">${escapeHtml(t.polishedSummary)}</p>
+            </div>
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-800 mb-1">Cover Note (Editable before sending)</label>
+            <textarea id="modalCoverNote" rows="4"
+              class="w-full p-2.5 rounded-xl border border-slate-200 text-[11px] leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-500/30">${escapeHtml(t.coverNote)}</textarea>
+          </div>
+        </div>
+      `;
+      openModal('reviewModal');
+    }
+
+    function approveFromModal() {
+      if (!activeReviewJobId) return;
+      quickApprove(activeReviewJobId);
+      closeModal('reviewModal');
+    }
+
+    function skipFromModal() {
+      if (!activeReviewJobId) return;
+      const job = state.jobs.find(j => j.id === activeReviewJobId);
+      if (job) job.status = 'skipped';
+      saveState();
+      renderAll();
+      closeModal('reviewModal');
+      showToast('Skipped job application');
+    }
+
+    function quickApprove(jobId) {
+      const job = state.jobs.find(j => j.id === jobId);
+      if (!job) return;
+      job.status = 'applied';
+      state.alerts.unshift({
+        id: 'alert-' + Date.now(),
+        type: 'status',
+        title: `Application Sent: ${job.company}`,
+        body: `Your tailored CV for ${job.title} was submitted successfully.`,
+        dateTag: '',
+        timeAgo: 'Just now',
+        unread: true,
+        addedToCal: false
+      });
+      SoundFX.chime();
+      saveState();
+      renderAll();
+      showToast(`Applied to ${job.company}! Tracking outcomes in Alerts.`);
+    }
+
+    function scanNewCircular() {
+      const icon = document.getElementById('scanIcon');
+      icon.classList.add('animate-spin');
+      SoundFX.tap();
+
+      setTimeout(() => {
+        icon.classList.remove('animate-spin');
+        const tpl = EXTRA_CIRCULARS[Math.floor(Math.random() * EXTRA_CIRCULARS.length)];
+        state.jobs.unshift({
+          id: 'job-' + Date.now(),
+          ...tpl,
+          posted: 'Just now',
+          status: 'open'
+        });
+        SoundFX.pop();
+        saveState();
+        renderAll();
+        showToast(`New circular collected: ${tpl.title}`);
+      }, 650);
+    }
+
+    function simulateOutcome() {
+      const companies = ['SwiftPort Logistics', 'KnitPro Apparel', 'BlueOcean Supply', 'Aura Textiles'];
+      const comp = companies[Math.floor(Math.random() * companies.length)];
+      state.alerts.unshift({
+        id: 'alert-' + Date.now(),
+        type: 'interview',
+        title: `Interview Invite: ${comp}`,
+        body: `Hiring team loved your keyword-tailored CV! Please confirm your interview slot.`,
+        dateTag: 'Thu, Dec 24 • 2:00 PM GMT',
+        timeAgo: 'Just now',
+        unread: state.activeTab !== 'alerts',
+        addedToCal: false
+      });
+      SoundFX.alertPing();
+      saveState();
+      renderAll();
+      showToast(`New interview invitation from ${comp}!`);
+    }
+
+    function addToCalendar(alertId) {
+      const a = state.alerts.find(x => x.id === alertId);
+      if (!a) return;
+      a.addedToCal = true;
+      SoundFX.chime();
+      saveState();
+      renderAlerts();
+      showToast('Interview added to your calendar');
+    }
+
+    function openAddIndustryModal() {
+      SoundFX.tap();
+      document.getElementById('newIndustryName').value = '';
+      openModal('addIndustryModal');
+    }
+
+    function submitAddIndustry(e) {
+      e.preventDefault();
+      const val = document.getElementById('newIndustryName').value.trim();
+      if (!val) return;
+      if (!state.industries.some(i => i.name.toLowerCase() === val.toLowerCase())) {
+        state.industries.push({ name: val, enabled: true });
+      }
+      state.selectedIndustry = val;
+      SoundFX.pop();
+      saveState();
+      renderAll();
+      closeModal('addIndustryModal');
+      showToast(`Added "${val}" to your target industries`);
+    }
+
+    function toggleIndustry(idx) {
+      SoundFX.tap();
+      state.industries[idx].enabled = !state.industries[idx].enabled;
+      saveState();
+      renderAll();
+    }
+
+    function selectActiveCv(id) {
+      SoundFX.tap();
+      state.activeCvId = id;
+      saveState();
+      renderAll();
+      showToast(`Active CV switched to ${getActiveCv().title}`);
+    }
+
+    function openAddCvModal() {
+      SoundFX.tap();
+      document.getElementById('newCvTitle').value = '';
+      document.getElementById('newCvSummary').value = '';
+      openModal('addCvModal');
+    }
+
+    function submitAddCv(e) {
+      e.preventDefault();
+      const title = document.getElementById('newCvTitle').value.trim();
+      const summary = document.getElementById('newCvSummary').value.trim();
+      if (!title || !summary) return;
+      const id = 'cv-' + Date.now();
+      state.cvs.push({
+        id,
+        shortLabel: title.split(' ')[0].slice(0, 8),
+        title,
+        summary
+      });
+      state.activeCvId = id;
+      SoundFX.pop();
+      saveState();
+      renderAll();
+      closeModal('addCvModal');
+      showToast(`Saved & activated "${title}"`);
+    }
+
+    function addSkill(e) {
+      e.preventDefault();
+      const input = document.getElementById('newSkillInput');
+      const val = input.value.trim();
+      if (!val) return;
+      if (!state.skills.some(s => s.toLowerCase() === val.toLowerCase())) {
+        state.skills.push(val);
+        SoundFX.pop();
+      }
+      input.value = '';
+      saveState();
+      renderAll();
+    }
+
+    function removeSkill(idx) {
+      SoundFX.tap();
+      state.skills.splice(idx, 1);
+      saveState();
+      renderAll();
+    }
+
+    function openEditProfileModal() {
+      SoundFX.tap();
+      document.getElementById('editNameInput').value = state.profile.name;
+      document.getElementById('editEmailInput').value = state.profile.email;
+      openModal('editProfileModal');
+    }
+
+    function submitEditProfile(e) {
+      e.preventDefault();
+      state.profile.name = document.getElementById('editNameInput').value.trim() || state.profile.name;
+      state.profile.email = document.getElementById('editEmailInput').value.trim() || state.profile.email;
+      SoundFX.pop();
+      saveState();
+      renderProfile();
+      closeModal('editProfileModal');
+      showToast('Profile updated');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+    function escapeAttr(str) {
+      return String(str).replace(/'/g, "\\'");
+    }
+
+    /* Boot App */
+    renderAll();
+    switchTab(state.activeTab || 'jobs');
+  </script>
+</body>
+</html>
